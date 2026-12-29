@@ -1,0 +1,15 @@
+{
+  "description": "ThriftFit \u2014 batch virtual try-on + fit-confidence for one-off thrift pieces (HackTheFashion Global'26)",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "thriftfit",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.2.0",
+  "license": "MIT"
+}

@@ -1,0 +1,192 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ThriftFit — Try before you thrift</title>
+<meta name="description" content="Batch virtual try-on + fit-confidence verdicts for one-off thrift pieces, powered by the Clothsy AI try-on API.">
+<style>
+:root{--bg:#faf6ef;--ink:#22201c;--accent:#a8324f;--card:#fff;--mut:#6f6a5e;--line:#e7ddcb;--fs:16px}
+body.big{--fs:19px}body.contrast{--bg:#fff;--ink:#000;--mut:#222;--line:#000;--accent:#8f1030}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:var(--fs);line-height:1.45}
+header,main,footer{max-width:1080px;margin:auto;padding:16px 20px}
+h1{margin:6px 0;font-size:clamp(32px,5vw,54px);letter-spacing:-.02em}h1 span{color:var(--accent)}
+h2{margin:0 0 10px;font-size:1.25em}.sub{color:var(--mut);max-width:680px}
+.badge{display:inline-block;background:#ffe9a8;border:1px solid #d9b84a;padding:4px 12px;border-radius:99px;font-size:.85em;font-weight:600}
+.badge.live{background:#d8f3dc;border-color:#40916c}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px}
+.item{border:2px solid var(--line);border-radius:14px;padding:10px;cursor:pointer;background:var(--card);text-align:left;color:inherit;font:inherit}
+.item.sel{border-color:var(--accent);outline:2px solid var(--accent)}
+.item img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:9px;background:#f3ede4}
+.price{font-weight:800}.meta{color:var(--mut);font-size:.85em}
+label{font-size:.9em;font-weight:600}select,input[type=text],input[type=number]{padding:9px;border-radius:9px;border:1px solid #bbb;font:inherit;background:var(--card);color:inherit}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:end}
+button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.cta{background:var(--accent);color:#fff;border:0;padding:14px 24px;border-radius:12px;font-size:1.05em;font-weight:800}
+.cta:disabled{opacity:.45;cursor:not-allowed}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px}
+.chip.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#photoPrev{max-height:190px;border-radius:12px;display:none}
+.looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:14px}
+.look{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.look img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#f3ede4}
+.look .pad{padding:12px}.score{font-size:1.7em;font-weight:800}
+.low{color:#1c7a3d}.medium{color:#9a6a00}.high{color:#b3261e}.unknown{color:var(--mut)}
+body.contrast .low{color:#005c1f}body.contrast .medium{color:#6b4a00}
+small{color:var(--mut)}a.wa{display:inline-block;margin-top:8px;background:#128c4a;color:#fff;padding:9px 13px;border-radius:9px;text-decoration:none;font-weight:700}
+.keep{margin-top:8px;margin-left:8px;border:1px solid var(--accent);color:var(--accent);background:transparent;border-radius:9px;padding:8px 12px;font-weight:700}
+.keep.on{background:var(--accent);color:#fff}
+details{margin-top:10px}summary{cursor:pointer;font-weight:700}
+.tray{background:#fff8e6;border:1px dashed #d9b84a;border-radius:14px;padding:14px;margin-top:16px}
+body.contrast .tray{background:#fff}
+footer{color:var(--mut);font-size:.88em;padding-bottom:40px}
+</style></head><body>
+<header>
+<span class="badge" id="mode" role="status">checking mode…</span>
+<button class="chip" id="bigText" aria-pressed="false">Large text</button>
+<button class="chip" id="contrast" aria-pressed="false">High contrast</button>
+<h1>Thrift<span>Fit</span></h1>
+<p class="sub">Thrift pieces are <b>one-off</b> — no size exchange, no returns — and Indonesian thrift &amp; UMKM sellers close sales over WhatsApp from a single flat-lay photo. Upload <b>one</b> consented photo, batch-try up to 6 second-hand pieces with the <b>Clothsy AI try-on API</b>, and get a <b>fit-confidence verdict</b> (size label × your measurements × condition) ranked best-first, then reserve on WhatsApp.</p>
+</header>
+<main>
+<section class="panel" aria-labelledby="s1"><h2 id="s1">1 · Your photo &amp; measurements</h2>
+<div class="row">
+<label>Photo of you (adult)<br><input type="file" id="photo" accept="image/jpeg,image/png"></label>
+<img id="photoPrev" alt="Preview of your uploaded photo">
+<label>Usual size<br><select id="usual"><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option><option>XXL</option></select></label>
+<label>Fit preference<br><select id="pref"><option value="slim">Slim</option><option value="regular" selected>Regular</option><option value="relaxed">Relaxed</option></select></label>
+<label>Your chest (cm, optional)<br><input type="number" id="chest" min="50" max="250" placeholder="e.g. 94"></label>
+<label>Your waist (cm, optional)<br><input type="number" id="waist" min="40" max="250" placeholder="e.g. 78"></label>
+</div>
+<p><label><input type="checkbox" id="consent"> This is my own photo (or I have the person's permission), the person is an adult, and I agree the photo is sent to the Clothsy AI try-on service. Uploaded photos are auto-deleted within 35 days; try-on results are AI-generated and labelled as such.</label></p>
+<small>Best photo: full-length, facing the camera, plain background, JPEG/PNG ≤ 4 MB. Your photo is re-encoded in your browser before upload, which strips GPS/EXIF metadata. Measurements stay on this device except the two numbers sent for scoring. No photo? In demo (mock) mode you can still explore fit verdicts.</small>
+</section>
+
+<section class="panel" aria-labelledby="s2"><h2 id="s2">2 · Pick one-off pieces (max 6)</h2>
+<div class="row" role="group" aria-label="Filter by occasion" id="filters"></div>
+<div class="grid" id="catalog" style="margin-top:12px"></div>
+<details><summary>Seller? Add your own piece</summary>
+<p><small>UMKM/thrift sellers: add a real one-off piece with its flat measurements. Upload its garment photo (JPEG/PNG) or paste a public HTTPS image URL. It joins the batch above.</small></p>
+<div class="row">
+<label>Title<br><input type="text" id="svTitle" placeholder="e.g. Vintage Levi's trucker"></label>
+<label>Size<br><select id="svSize"><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option><option>XXL</option></select></label>
+<label>Price (Rp)<br><input type="number" id="svPrice" min="0" placeholder="150000"></label>
+<label>Chest cm<br><input type="number" id="svChest" min="40" max="250"></label>
+<label>Waist cm<br><input type="number" id="svWaist" min="40" max="250"></label>
+<label>Garment photo<br><input type="file" id="svPhoto" accept="image/jpeg,image/png"></label>
+<label>or image URL<br><input type="text" id="svUrl" placeholder="https://…/garment.jpg"></label>
+<button class="chip" id="svAdd">Add piece</button><span id="svStatus" role="status"></span>
+</div></details>
+</section>
+
+<section class="panel" aria-labelledby="s3"><h2 id="s3">3 · Try them all on</h2>
+<button class="cta" id="go" disabled>Try on selected</button> <span id="status" role="status"></span>
+<p><small>One Clothsy credit per finished try-on; failures are auto-refunded. Your photo is uploaded once and reused for every garment. A credit reserve protects the demo budget, so batches never spend past it. <span id="credits"></span></small></p>
+<div class="looks" id="looks"></div>
+<div class="tray" id="tray" hidden></div>
+</section>
+</main>
+<footer>
+<p><b>How it works:</b> browser re-encodes your photo (EXIF stripped) → our server uploads it once to Clothsy <code>POST /images</code> → one <code>POST /tryons</code> per garment with <code>consent:true</code>, the garment title and an idempotency key → poll <code>GET /tryons/{id}</code> every 2.5s → results ranked by fit confidence. The API key never leaves the server.</p>
+<p><b>Honesty:</b> without a Clothsy API key this demo runs in labelled mock mode — preview images are placeholders, <b>not</b> AI try-ons, while fit verdicts are computed for real. Catalogue garment images are original illustrations; sellers replace them with their own photos. CO₂ figures are estimates vs buying new, not measured savings. Only try on photos of adults who consented; never minors.</p>
+<p>Built for HackTheFashion Global'26 (Try-On Commerce × Fashion for Everyone). AI disclosure: try-on imagery is generated by the Clothsy AI API; this prototype's code was written with AI coding assistance and reviewed/tested by the entrant.</p>
+</footer>
+<script>
+const $=s=>document.querySelector(s);
+let selected=new Set(),custom=[],personImageId=null,mode="mock",items=[],kept=new Map(),lastLooks=[];
+const rp=n=>"Rp"+Number(n||0).toLocaleString("id-ID");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("#bigText").onclick=e=>{document.body.classList.toggle("big");e.target.setAttribute("aria-pressed",document.body.classList.contains("big"));};
+$("#contrast").onclick=e=>{document.body.classList.toggle("contrast");e.target.setAttribute("aria-pressed",document.body.classList.contains("contrast"));};
+fetch("/api/health").then(r=>r.json()).then(h=>{mode=h.mode;const b=$("#mode");
+ b.textContent=h.mode==="live"?"● LIVE — Clothsy AI API connected":"● DEMO (MOCK) MODE — previews are placeholders, not AI try-ons; add CLOTHSY_API_KEY for real results";
+ b.classList.toggle("live",h.mode==="live");refresh();});
+fetch("/api/credits").then(r=>r.json()).then(c=>{if(c.credits!=null)$("#credits").textContent="Credits left: "+c.credits+".";}).catch(()=>{});
+const OCC=["all","casual","campus","office","formal","event"];
+$("#filters").innerHTML=OCC.map((o,i)=>`<button class="chip${i?"":" on"}" data-occ="${o}">${o[0].toUpperCase()+o.slice(1)}</button>`).join("");
+$("#filters").onclick=e=>{const o=e.target.dataset?.occ;if(!o)return;
+ document.querySelectorAll("#filters .chip").forEach(c=>c.classList.toggle("on",c.dataset.occ===o));renderCatalog(o);};
+fetch("/api/catalog").then(r=>r.json()).then(d=>{items=d.items;renderCatalog("all");});
+function renderCatalog(occ){
+ const list=items.filter(g=>occ==="all"||g.occasions.includes(occ));
+ $("#catalog").innerHTML=list.map(g=>`<button class="item${selected.has(g.id)?" sel":""}" data-id="${g.id}" aria-pressed="${selected.has(g.id)}">
+  <img src="${g.image}" alt="Illustration of ${esc(g.title)}"><b>${esc(g.title)}</b>
+  <div class="meta">Size ${g.size} · ${esc(g.condition)} · ${esc(g.seller)}</div>
+  <div class="meta">${g.chestCm?"Chest "+g.chestCm+" cm · ":""}${g.waistCm?"Waist "+g.waistCm+" cm":""}</div>
+  <div class="price">${rp(g.priceIdr)}</div><div class="meta">1 pc only — no returns</div></button>`).join("")
+  + custom.map((g,i)=>`<button class="item sel" data-custom="${i}" aria-pressed="true"><b>${esc(g.title)}</b>
+  <div class="meta">Size ${g.size} · your piece</div><div class="price">${rp(g.priceIdr)}</div>
+  <div class="meta">1 pc only — no returns</div></button>`).join("");
+ document.querySelectorAll(".item[data-id]").forEach(el=>el.onclick=()=>{const id=el.dataset.id;
+   if(selected.has(id))selected.delete(id);else if(selected.size+custom.length<6)selected.add(id);
+   el.classList.toggle("sel",selected.has(id));el.setAttribute("aria-pressed",selected.has(id));refresh();});
+}
+function refresh(){$("#go").disabled=!(selected.size+custom.length&&$("#consent").checked&&(personImageId||mode==="mock"));
+ $("#go").textContent="Try on "+(selected.size+custom.length||"")+" piece(s)";}
+$("#consent").onchange=refresh;
+async function reencode(file){const bmp=await createImageBitmap(file);
+ const scale=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+ const c=document.createElement("canvas");c.width=Math.round(bmp.width*scale);c.height=Math.round(bmp.height*scale);
+ c.getContext("2d").drawImage(bmp,0,0,c.width,c.height);
+ return new Promise(r=>c.toBlob(r,"image/jpeg",0.88));} // strips EXIF/GPS
+$("#photo").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ try{const blob=await reencode(f);
+  $("#photoPrev").src=URL.createObjectURL(blob);$("#photoPrev").style.display="block";
+  $("#status").textContent="Uploading your photo once (reused for every garment)…";
+  const r=await fetch("/api/images?kind=person",{method:"POST",headers:{"Content-Type":"image/jpeg"},body:blob});
+  const d=await r.json();personImageId=d.id||null;
+  $("#status").textContent=r.ok?"Photo ready ✓":"Upload failed: "+(d.error||r.status);
+ }catch(err){$("#status").textContent="Could not read that photo — use a JPEG or PNG.";}
+ refresh();};
+$("#svAdd").onclick=async()=>{const title=$("#svTitle").value.trim();
+ if(!title){$("#svStatus").textContent="Give the piece a title first.";return;}
+ if(selected.size+custom.length>=6){$("#svStatus").textContent="Batch is full (6).";return;}
+ const g={id:"piece-"+Date.now(),title,size:$("#svSize").value,priceIdr:Number($("#svPrice").value)||0,
+   chestCm:Number($("#svChest").value)||null,waistCm:Number($("#svWaist").value)||null,
+   seller:"Your shop",imageUrl:$("#svUrl").value.trim()||null,garmentImageId:null};
+ const f=$("#svPhoto").files[0];
+ if(f){$("#svStatus").textContent="Uploading garment photo…";
+   const blob=await reencode(f);
+   const r=await fetch("/api/images?kind=garment",{method:"POST",headers:{"Content-Type":"image/jpeg"},body:blob});
+   const d=await r.json();if(!r.ok){$("#svStatus").textContent="Garment upload failed: "+(d.error||r.status);return;}
+   g.garmentImageId=d.id;}
+ custom.push(g);$("#svStatus").textContent="Added ✓ — it is in the batch.";
+ renderCatalog(document.querySelector("#filters .chip.on")?.dataset.occ||"all");refresh();};
+$("#go").onclick=async()=>{$("#go").disabled=true;
+ $("#status").textContent="Trying on "+(selected.size+custom.length)+" piece(s)… (real try-ons take ~30s each)";
+ const r=await fetch("/api/tryons/batch",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({consent:true,personImageId,garmentIds:[...selected],customGarments:custom,
+   usualSize:$("#usual").value,fitPref:$("#pref").value,
+   bodyChestCm:Number($("#chest").value)||null,bodyWaistCm:Number($("#waist").value)||null,
+   requestId:"tf-"+Date.now()})});
+ const d=await r.json();refresh();
+ if(!r.ok){$("#status").textContent="Error: "+(d.error||r.status);return;}
+ lastLooks=d.looks;
+ $("#status").textContent=(d.mode==="live"?"Done — AI try-ons by Clothsy, ranked by fit confidence."
+   :"Demo done — placeholder previews (not AI), real fit verdicts, ranked best-first.")
+   +(d.plan.deferred?" "+d.plan.deferred+" held back by the credit reserve.":"");
+ $("#looks").innerHTML=d.looks.map((l,i)=>`<article class="look">
+  ${l.resultUrl?`<img src="${esc(l.resultUrl)}" alt="${d.mode==="live"?"AI-generated try-on":"Demo placeholder preview"}: ${esc(l.garment.title)}">`:""}
+  <div class="pad"><b>${esc(l.garment.title)}</b> <small>${d.mode==="live"?"AI-generated try-on":"Demo preview — not AI"}</small>
+  <div class="score ${l.fit.risk}">${l.fit.score??"—"}<small>/100 · ${esc(l.fit.label)}</small></div>
+  <small>${l.fit.reasons.map(esc).join(" ")}</small><br>
+  <b>${rp(l.garment.priceIdr)}</b> · ${esc(l.garment.seller)} · size ${esc(l.garment.size)}
+  ${l.status==="failed"?`<div class="high">Try-on failed: ${esc(l.error||"error")} (credit refunded)</div>`:""}
+  ${l.status==="deferred"?`<div class="medium">${esc(l.error)}</div>`:""}
+  ${l.status==="pending"?`<div class="medium">${esc(l.message||"Still processing…")}</div>`:""}
+  <br><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Halo "+l.garment.seller+", saya mau reserve "+l.garment.title+" (size "+l.garment.size+", "+rp(l.garment.priceIdr)+"). Fit score saya "+(l.fit.score??"-")+"/100 via ThriftFit. Masih tersedia?")}">Reserve via WhatsApp</a>
+  <button class="keep" data-keep="${i}" aria-pressed="false">Keep</button>
+  </div></article>`).join("");
+ document.querySelectorAll("[data-keep]").forEach(b=>b.onclick=()=>{const l=lastLooks[+b.dataset.keep];
+   if(kept.has(l.garment.id)){kept.delete(l.garment.id);b.classList.remove("on");b.setAttribute("aria-pressed","false");}
+   else{kept.set(l.garment.id,l);b.classList.add("on");b.setAttribute("aria-pressed","true");}
+   renderTray();});
+};
+function renderTray(){const t=$("#tray");const list=[...kept.values()];
+ if(!list.length){t.hidden=true;return;}
+ const total=list.reduce((a,l)=>a+(l.garment.priceIdr||0),0);
+ const co2=Math.round(list.reduce((a,l)=>a+(l.garment.co2KgSaved||0),0)*10)/10;
+ t.hidden=false;
+ t.innerHTML=`<b>Your keep tray (${list.length})</b><br>`+
+  list.map(l=>`${esc(l.garment.title)} — ${rp(l.garment.priceIdr)} · fit ${l.fit.score??"—"}/100`).join("<br>")+
+  `<br><b>Total ${rp(total)}</b> · est. ${co2} kg CO₂ saved vs buying new <small>(estimate, not measured)</small><br>`+
+  `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("Halo, saya mau reserve via ThriftFit: "+list.map(l=>l.garment.title+" ("+rp(l.garment.priceIdr)+", fit "+(l.fit.score??"-")+"/100)").join("; ")+". Total "+rp(total)+". Masih tersedia semua?")}">Reserve all via WhatsApp</a>`;
+ try{localStorage.setItem("thriftfit-kept",JSON.stringify(list.map(l=>l.garment.id)));}catch(e){}}
+</script></body></html>
